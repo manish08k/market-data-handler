@@ -109,19 +109,3 @@ Per-message latency, parse + book update (ns, net of the 30 ns rdtsc floor, isol
 **3. Wire-to-book latency** (`fh udp`): kernel receive timestamps (`SO_TIMESTAMPNS`) -> time the message is applied to the book, sampled 1-in-8, log-linear histogram, in-order messages only (messages delayed behind a gap are counted separately: in-order sequencing means everything behind a hole waits, which is inherent). Measured with the sender pacing one packet at a time on the shared single core: **p50 11.8 us, p90 17.9 us, p99 43 us, p99.9 131 us** (each packet carries up to ~37 messages, so later messages in a packet include the processing of earlier ones). Spin-polling (`--busy`) was *worse* here (p50 33.8 us) because the spinner competes with the sender for the one core: it only makes sense on a dedicated core. Unpaced, the sender floods the core and the numbers (p50 120-500 us) measure the scheduler, not the handler.
 
 **4. Late join / catch-up.** Receiver started when the sender was ~40 % through the session: it requested the missed history from the retransmit server while live data kept arriving, recovered ~760-840 k missed messages, and converged to the exact oracle book. First version over-requested 4x (3.1 M messages asked for 760 k needed) because the retry-state table (128 chunks) was smaller than a long gap, so evicted chunks were re-requested every scan; fixed by bounding the in-flight window (96 chunks): now ~2.1x (1.67 M asked), remaining waste is the 4 ms retry timer firing before the paced server answers. Still no *snapshot* recovery (see limits).
-
-**5. Verification hardening.** 133 checks (was 119) under ASan+UBSan; the UDP regression matrix re-run after each change to the recovery core.
-
-## What I found along the way (honest notes)
-
-* **Zero-copy parsing is ~3.4-3.7x faster than the heap-allocating decoder** and, at 13 ns/msg, is not the bottleneck: **book maintenance is** (~8x the parse cost), dominated by cache misses on the 67 MB order table and per-symbol level arrays.
-* **Lookahead prefetch gives +27-29 %** by running a second cursor ~12 messages ahead. A second prefetch stage (symbol levels) did *not* beat the single stage, and an if-chain "hot-first" dispatch was *slower* than the compiler's jump table. Both kept as measured experiments.
-* **The sequencer was wrong twice before it was right**, found by the fault matrix: (1) one outstanding retransmit request at a time meant lossy streams recovered at one round-trip per hole (4.8 s, 1.57 M messages re-requested, 2.6 M dropped beyond the window); (2) a fixed retry interval wrongly declared data lost when the retransmit server was slow. Fixed by pipelining requests across all holes and per-chunk exponential back-off: same scenario now 0.59 s, 84 k messages re-requested (about the true loss), and the retransmit-loss case passes.
-* Two of my first test failures were bugs in the *tests* (a capture handler missing an overload, a hand-miscounted expectation); I verified by recounting before changing them.
-
-## Limits / not done
-
-* Synthetic data only (see above). Late join works by replaying history from sequence 1 via the retransmit server (not by snapshot); there is no snapshot/glimpse recovery, and on an unrecoverable gap the handler reports and continues, it does not rebuild the affected books.
-* Retransmit request/response follows MoldUDP64's request packet; the "client done" datagram (`count = 0xFFFF` in a request) is a non-standard test convenience.
-* SoupBinTCP / glimpse, hardware NIC timestamps, kernel bypass (DPDK/ef_vi), NUMA placement, and order-table growth are not implemented. Multi-core scaling is implemented and verified for correctness but not measured (1-CPU test machine).
-* Latency numbers use `lfence`-serialised `rdtsc` (isolated-op latency); saturated throughput overlaps cache misses and is the better predictor of sustained rate. A 1-vCPU VM adds jitter at every percentile above ~p99.
