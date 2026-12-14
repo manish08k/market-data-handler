@@ -1,0 +1,52 @@
+== ITCH 5.0 feed handler: /tmp/day.itch (251.1 MB, 7999998 messages) ==
+book        : 493763 live orders, 3000 symbols with a book, state hash 3825223032bf9954
+hot path    : 0 heap allocations (malloc/calloc/realloc/new), 3 page faults during 8.00 M messages parsed+applied
+anomalies   : unknown_ref=0 dup_ref=0 level_missing=0 table_full=0 arena_full=0 malformed=0 unknown_type=0 truncated=0
+memory      : order table 67 MB + symbol array + level arena used 3.4 MB; RSS delta 273 MB
+msg mix     : A=3347558 B=2224 C=11595 D=2872364 E=377533 F=213363 H=3000 I=80000 J=1 K=1 L=272 N=1 P=131097 Q=1003 R=3000 S=6 U=609327 V=1 X=347223 Y=428 h=1
+verify      : book state hash vs independent oracle: MATCH (got 3825223032bf9954, want 3825223032bf9954)
+verify      : per-type message counts + 11 aggregate counters vs oracle: MATCH
+
+book for locate 1 (S000001 ): bids 285 levels, asks 253 levels
+  BIDS (best first)
+       59.8500  qty  1422894  orders 3037
+       59.8400  qty   113636  orders 231
+       59.8300  qty   112899  orders 230
+       59.8200  qty   133654  orders 268
+       59.8100  qty   155233  orders 307
+  ASKS (best first)
+       59.8600  qty 10826255  orders 20710
+       59.8700  qty   194720  orders 389
+       59.8800  qty   187208  orders 363
+       59.8900  qty   174647  orders 339
+       59.9000  qty   155021  orders 307
+
+checksums   : naive decoder == zero-copy decoder (field-by-field cross-check of the parser)
+
+(paired vs group: parse-only rows vs naive; book rows vs the plain zero-copy+book row)
+throughput  : 11 interleaved rounds, randomised order, pinned core; file 251.1 MB, 7999998 messages (31.4 B/msg)
+variant                                        msgs/s     ns/msg      GB/s    best ns  paired vs group
+naive: heap msg object per message           22.92 M       43.6      0.72       42.6            1.00x
+zero-copy parse (switch dispatch)            78.26 M       12.8      2.46       12.4            3.38x
+zero-copy parse (hot-first dispatch)         71.67 M       14.0      2.25       13.6            3.12x
+zero-copy parse + book rebuild                9.54 M      104.9      0.30      101.9            1.00x
+  ... hot-first dispatch                      9.17 M      109.0      0.29      101.7            1.01x
+  ... + 1-stage lookahead prefetch           12.28 M       81.4      0.39       79.1            1.29x
+  ... + 2-stage prefetch (slot, levels)      10.61 M       94.3      0.33       85.7            1.19x
+
+per-message latency, parse + book update (ns, net of 30 ns rdtsc floor; isolated-op timing; first 10% = book build-up excluded; TSC 2.10 GHz)
+(parse-only costs ~12 ns/msg, below the timer floor: it is only measurable in bulk, see throughput above)
+type        count      p50      p90      p99     p99.9        max
+A         2797003       70      144      332       451     281317
+B            2124       10       20       30        31         60
+C           11052      149      283      478       622      23933
+D         2735882      146      268      462       610     340210
+E          359460      138      256      450       610      45090
+F          178268       81      157      341       470      23811
+I           80000        1        2        3        10      12480
+P          124812       11       28       36        95      24632
+Q               3        1      455      455       455        455
+S               3        9       10       10        10         10
+U          580793      200      346      533       761      53991
+X          330599      111      211      407       541     164445
+ALL       7199999      109      241      438       596     340210

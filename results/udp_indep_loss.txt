@@ -1,0 +1,10 @@
+fh udp: line A 239.10.0.1:30001  line B 239.10.0.2:30002  retransmit 127.0.0.1:30003  gap grace 1500 us, retry 4000 us x10
+session     : complete, delivered 2000000 messages in 0.552 s -> 3.63 M msgs/s end-to-end (socket -> sequencer -> parse -> book)
+packets     : line A 54226, line B 54384, retransmit 127 (128.3 MB)
+arbitration : first-arrival wins A=520202 B=69874 retrans=4506 | duplicate packets dropped 30869, duplicate msgs 1880628
+gaps        : 1379 detected | healed by the other line 1305 | healed by retransmit 74 | unrecoverable ranges 0 (0 msgs)
+recovery    : 127 retransmit requests (4543 msgs asked), 1405418 msgs delivered via reorder ring, max ring depth 13062, beyond-window 0, heartbeats 108
+hot path    : 0 heap allocations while receiving
+book        : 473043 live orders, 3000 symbols, state hash bd06dc1869ca9e10, anomalies unknown_ref=0 dup_ref=0 malformed=0
+verify      : book vs independent oracle (checkpoint): MATCH
+RESULT      : PASS
